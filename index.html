@@ -1,0 +1,148 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Advanced PDF Editor</title>
+  <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/4.6.0/fabric.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+    }
+    #canvas-container {
+      border: 1px solid #ccc;
+      margin-top: 10px;
+      position: relative;
+    }
+    canvas {
+      border: 1px solid #000;
+    }
+    .controls {
+      margin-top: 10px;
+    }
+    input, button, select {
+      margin: 5px;
+      padding: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h2>Advanced PDF Editor</h2>
+  <input type="file" id="pdf-upload" accept="application/pdf">
+  <input type="file" id="image-upload" accept="image/*">
+  <input type="text" id="text-input" placeholder="Enter text">
+  <button onclick="addText()">Add Text</button>
+  <button onclick="addImage()">Add Image</button>
+  <button onclick="addBlankPage()">Add Blank Page</button>
+  <button onclick="deletePage()">Delete Current Page</button>
+  <button onclick="downloadPDF()">Download PDF</button>
+  <br>
+  <label>Page: </label><select id="page-selector" onchange="renderPage()"></select>
+
+  <div id="canvas-container">
+    <canvas id="pdf-canvas"></canvas>
+  </div>
+
+  <script>
+    let pdfDoc = null;
+    let currentPage = 0;
+    let canvas = new fabric.Canvas('pdf-canvas');
+
+    document.getElementById('pdf-upload').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file || file.type !== 'application/pdf') return;
+      const arrayBuffer = await file.arrayBuffer();
+      pdfDoc = await PDFLib.PDFDocument.load(arrayBuffer);
+      updatePageSelector();
+      renderPage();
+    });
+
+    function updatePageSelector() {
+      const pageSelector = document.getElementById('page-selector');
+      pageSelector.innerHTML = '';
+      for (let i = 0; i < pdfDoc.getPageCount(); i++) {
+        const option = document.createElement('option');
+        option.value = i;
+        option.text = 'Page ' + (i + 1);
+        pageSelector.appendChild(option);
+      }
+    }
+
+    function renderPage() {
+      currentPage = parseInt(document.getElementById('page-selector').value);
+      canvas.clear();
+      canvas.setHeight(800);
+      canvas.setWidth(600);
+    }
+
+    function addText() {
+      const text = new fabric.Textbox(document.getElementById('text-input').value, {
+        left: 100,
+        top: 100,
+        fontSize: 20,
+        fill: 'black'
+      });
+      canvas.add(text);
+    }
+
+    document.getElementById('image-upload').addEventListener('change', function(e) {
+      const reader = new FileReader();
+      reader.onload = function(f) {
+        const data = f.target.result;
+        fabric.Image.fromURL(data, function(img) {
+          img.scale(0.5);
+          canvas.add(img);
+        });
+      };
+      reader.readAsDataURL(e.target.files[0]);
+    });
+
+    function addImage() {
+      document.getElementById('image-upload').click();
+    }
+
+    function addBlankPage() {
+      pdfDoc.addPage();
+      updatePageSelector();
+      document.getElementById('page-selector').value = pdfDoc.getPageCount() - 1;
+      renderPage();
+    }
+
+    function deletePage() {
+      const pages = pdfDoc.getPages();
+      if (pages.length <= 1) {
+        alert("Can't delete the only page.");
+        return;
+      }
+      pdfDoc.removePage(currentPage);
+      updatePageSelector();
+      document.getElementById('page-selector').value = 0;
+      renderPage();
+    }
+
+    async function downloadPDF() {
+      const pages = pdfDoc.getPages();
+      const imgData = canvas.toDataURL();
+      const pngImageBytes = await fetch(imgData).then(res => res.arrayBuffer());
+      const pngImage = await pdfDoc.embedPng(pngImageBytes);
+      const page = pages[currentPage];
+      const { width, height } = page.getSize();
+      page.drawImage(pngImage, {
+        x: 0,
+        y: 0,
+        width: width,
+        height: height
+      });
+      const pdfBytes = await pdfDoc.save();
+      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'edited.pdf';
+      link.click();
+    }
+  </script>
+</body>
+</html>
